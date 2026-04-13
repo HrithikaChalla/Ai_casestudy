@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoDrive AI — Autonomous Vehicle Simulation</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#080c10;--surface:#0d1117;--panel:#111820;--border:#1e2d3d;
+    --accent:#00d4ff;--accent2:#ff6b35;--accent3:#39ff14;
+    --warning:#ffcc00;--danger:#ff2244;--text:#c9d1d9;--dim:#4a5568;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0;}
+  .logo{font-family:'Orbitron',monospace;font-weight:900;font-size:1.1rem;color:var(--accent);letter-spacing:3px;text-transform:uppercase;}
+  .logo span{color:var(--accent2);}
+  .status-bar{display:flex;gap:20px;align-items:center;}
+  .status-pill{font-family:'Share Tech Mono',monospace;font-size:0.7rem;padding:3px 10px;border-radius:20px;border:1px solid;letter-spacing:1px;}
+  .status-pill.active{border-color:var(--accent3);color:var(--accent3);background:#39ff1415;}
+  .status-pill.warn{border-color:var(--warning);color:var(--warning);background:#ffcc0015;}
+  .main{display:flex;flex:1;overflow:hidden;}
+  .left-panel{width:210px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:12px;gap:12px;overflow-y:auto;}
+  .panel-title{font-family:'Orbitron',monospace;font-size:0.6rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:4px;}
+  .metric{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1a2232;}
+  .metric-label{font-size:0.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:1px;}
+  .metric-value{font-family:'Share Tech Mono',monospace;font-size:0.85rem;color:var(--accent);}
+  .metric-value.ok{color:var(--accent3);}
+  .speed-display{text-align:center;padding:10px 0;}
+  .speed-num{font-family:'Orbitron',monospace;font-size:2.4rem;font-weight:900;color:var(--accent);line-height:1;}
+  .speed-unit{font-size:0.65rem;color:var(--dim);letter-spacing:2px;}
+  .decision-box{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:10px;}
+  .decision-label{font-size:0.6rem;color:var(--dim);letter-spacing:1px;margin-bottom:4px;text-transform:uppercase;}
+  .decision-text{font-family:'Share Tech Mono',monospace;font-size:0.75rem;color:var(--accent3);line-height:1.5;}
+  .decision-text.braking{color:var(--danger);}
+  .decision-text.slowing{color:var(--warning);}
+  .decision-text.changing{color:var(--accent);}
+  .sensor-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+  .sensor-item{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:5px 7px;font-family:'Share Tech Mono',monospace;font-size:0.6rem;display:flex;flex-direction:column;gap:2px;}
+  .sensor-name{color:var(--dim);}
+  .sensor-val{color:var(--accent);}
+  .sensor-val.active{color:var(--accent3);}
+  .sensor-val.alert{color:var(--danger);}
+  .canvas-wrap{flex:1;display:flex;align-items:center;justify-content:center;background:var(--bg);overflow:hidden;}
+  canvas{display:block;border:1px solid var(--border);}
+  .right-panel{width:220px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;padding:12px;gap:12px;overflow:hidden;}
+  .controls-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .ctrl-btn{background:var(--panel);border:1px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:0.65rem;padding:7px 5px;border-radius:4px;cursor:pointer;text-align:center;transition:all 0.15s;letter-spacing:0.5px;}
+  .ctrl-btn:hover{border-color:var(--accent);color:var(--accent);background:#00d4ff12;}
+  .ctrl-btn:active{transform:scale(0.97);}
+  .ctrl-btn.danger-btn:hover{border-color:var(--danger);color:var(--danger);background:#ff224412;}
+  .ctrl-btn.full{grid-column:1/-1;}
+  .log-wrap{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+  #decision-log{flex:1;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:8px;font-family:'Share Tech Mono',monospace;font-size:0.62rem;display:flex;flex-direction:column;gap:3px;}
+  #decision-log::-webkit-scrollbar{width:3px;}
+  #decision-log::-webkit-scrollbar-thumb{background:var(--border);}
+  .log-entry{display:flex;gap:6px;align-items:flex-start;padding:2px 0;border-bottom:1px solid #1a2232;animation:fadeIn 0.3s ease;}
+  @keyframes fadeIn{from{opacity:0;transform:translateX(-4px);}to{opacity:1;}}
+  .log-time{color:var(--dim);flex-shrink:0;}
+  .log-msg{color:var(--text);line-height:1.4;}
+  .log-msg.acc{color:var(--accent3);}
+  .log-msg.brake{color:var(--danger);}
+  .log-msg.slow{color:var(--warning);}
+  .log-msg.lane{color:var(--accent);}
+  .log-msg.signal{color:#aa88ff;}
+  .scenario-info{background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent2);border-radius:4px;padding:8px;font-size:0.65rem;color:var(--dim);line-height:1.5;}
+  .scenario-info strong{color:var(--accent2);display:block;margin-bottom:3px;font-family:'Share Tech Mono',monospace;}
+  .bottom-bar{height:28px;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:20px;flex-shrink:0;}
+  .bottom-stat{font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--dim);}
+  .bottom-stat span{color:var(--accent);}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Auto<span>Drive</span> AI <span style="font-size:0.6rem;color:var(--dim);letter-spacing:1px">// SIMULATION v3.1</span></div>
+  <div class="status-bar">
+    <div class="status-pill active">● AI ACTIVE</div>
+    <div class="status-pill" style="border-color:var(--dim);color:var(--dim)">SCENARIO: CITY</div>
+    <div class="status-pill warn">◈ SENSORS ONLINE</div>
+  </div>
+</header>
+<div class="main">
+  <div class="left-panel">
+    <div>
+      <div class="panel-title">Speed</div>
+      <div class="speed-display">
+        <div class="speed-num" id="speed-disp">0</div>
+        <div class="speed-unit">KM / H</div>
+      </div>
+    </div>
+    <div>
+      <div class="panel-title">Current Decision</div>
+      <div class="decision-box">
+        <div class="decision-label">Action</div>
+        <div class="decision-text" id="decision-main">INITIALIZING...</div>
+        <div class="decision-label" style="margin-top:6px">Reason</div>
+        <div class="decision-text" id="decision-reason" style="color:var(--dim)">—</div>
+      </div>
+    </div>
+    <div>
+      <div class="panel-title">Sensor Readings</div>
+      <div class="sensor-grid">
+        <div class="sensor-item"><div class="sensor-name">FRONT</div><div class="sensor-val" id="s-front">CLEAR</div></div>
+        <div class="sensor-item"><div class="sensor-name">REAR</div><div class="sensor-val" id="s-rear">CLEAR</div></div>
+        <div class="sensor-item"><div class="sensor-name">LEFT</div><div class="sensor-val" id="s-left">CLEAR</div></div>
+        <div class="sensor-item"><div class="sensor-name">RIGHT</div><div class="sensor-val" id="s-right">CLEAR</div></div>
+        <div class="sensor-item"><div class="sensor-name">SIGNAL</div><div class="sensor-val" id="s-signal">—</div></div>
+        <div class="sensor-item"><div class="sensor-name">LANE</div><div class="sensor-val" id="s-lane">CENTER</div></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel-title">Trip Stats</div>
+      <div class="metric"><div class="metric-label">Distance</div><div class="metric-value" id="stat-dist">0 m</div></div>
+      <div class="metric"><div class="metric-label">Decisions</div><div class="metric-value" id="stat-dec">0</div></div>
+      <div class="metric"><div class="metric-label">Incidents</div><div class="metric-value ok" id="stat-inc">0</div></div>
+      <div class="metric"><div class="metric-label">Avg Speed</div><div class="metric-value" id="stat-avg">0 km/h</div></div>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="sim" width="700" height="520"></canvas>
+  </div>
+
+  <div class="right-panel">
+    <div>
+      <div class="panel-title">Scenario Controls</div>
+      <div class="controls-grid">
+        <button class="ctrl-btn" onclick="addObstacle()">+ OBSTACLE</button>
+        <button class="ctrl-btn" onclick="addPedestrian()">+ PERSON</button>
+        <button class="ctrl-btn" onclick="toggleLight()">TOGGLE LIGHT</button>
+        <button class="ctrl-btn" onclick="addCar()">+ VEHICLE</button>
+        <button class="ctrl-btn danger-btn" onclick="clearObstacles()">CLEAR ALL</button>
+        <button class="ctrl-btn" onclick="toggleSensors()">SENSORS</button>
+        <button class="ctrl-btn full" onclick="resetSim()">⟳ RESET SIMULATION</button>
+      </div>
+    </div>
+    <div class="scenario-info">
+      <strong>ℹ SCENARIO INFO</strong>
+      <span id="scenario-desc">City driving — mixed traffic, signals, pedestrians. AI adapts in real time.</span>
+    </div>
+    <div class="log-wrap">
+      <div class="panel-title">Decision Log</div>
+      <div id="decision-log"></div>
+    </div>
+  </div>
+</div>
+<div class="bottom-bar">
+  <div class="bottom-stat">SIM TIME: <span id="sim-time">00:00</span></div>
+  <div class="bottom-stat">FRAME: <span id="frame-count">0</span></div>
+  <div class="bottom-stat">ACTIVE OBJECTS: <span id="obj-count">0</span></div>
+  <div class="bottom-stat">ROAD: <span id="road-type">MULTI-LANE HIGHWAY</span></div>
+  <div class="bottom-stat" style="margin-left:auto">AUTODRIVE AI © 2025 — AI CASE STUDY</div>
+</div>
+
+<script>
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const LANES = 4;
+const ROAD_LEFT = 60;
+const ROAD_RIGHT = W - 60;
+const ROAD_W = ROAD_RIGHT - ROAD_LEFT;
+const LANE_W = ROAD_W / LANES;
+const laneCenter = i => ROAD_LEFT + i * LANE_W + LANE_W / 2;
+
+// ── SPEED SCALE: pixels-per-frame per km/h (increased from 0.01)
+const SPEED_SCALE = 0.014;
+const CRUISE_SPEED = 100;   // ego cruise speed (was 70)
+const NPC_MIN = 50;          // NPC minimum speed (was 25)
+const NPC_MAX = 90;          // NPC maximum speed (was 70)
+
+let showSensors = true;
+let simTime = 0, frames = 0;
+let totalDist = 0, decisionCount = 0, incidents = 0;
+let speedSum = 0, speedSamples = 0;
+let lastLoggedAction = '', lastLogTime = 0;
+let roadOffset = 0;
+
+let npcCars = [], obstacles = [], pedestrians = [], trafficLights = [];
+
+const ego = {
+  x: laneCenter(1), y: H * 0.72,
+  w: 22, h: 38,
+  speed: 0,
+  cruiseSpeed: CRUISE_SPEED,
+  targetSpeed: 0,
+  maxSpeed: 140,
+  lane: 1,
+  targetLane: 1,
+  laneChanging: false,
+  indicatorLeft: false,
+  indicatorRight: false,
+  indicatorTimer: 0,
+  brakeLights: false,
+  color: '#00d4ff',
+};
+
+let sensors = { front:'CLEAR', rear:'CLEAR', left:'CLEAR', right:'CLEAR', signal:'—', lane:'CENTER' };
+
+// ─── TRAFFIC LIGHTS ───────────────────────────────────────────────────────────
+function initLights() {
+  trafficLights = [
+    { x: ROAD_LEFT-18, y: 130, state:'GREEN', timer: 220+Math.random()*80 },
+    { x: ROAD_RIGHT+8,  y: 300, state:'RED',   timer: 150+Math.random()*80 },
+  ];
+}
+
+// ─── SPAWN NPC ────────────────────────────────────────────────────────────────
+function spawnNPC(forceY) {
+  const lane = Math.floor(Math.random() * LANES);
+  const startY = (forceY !== undefined) ? forceY : -80 - Math.random() * 260;
+  if (npcCars.some(c => c.lane === lane && Math.abs(c.y - startY) < 140)) return;
+  npcCars.push({
+    x: laneCenter(lane), y: startY,
+    w: 20, h: 36,
+    speed: NPC_MIN + Math.random() * (NPC_MAX - NPC_MIN),
+    lane,
+    color: ['#ff6b35','#aa88ff','#ffcc00','#4ecdc4','#ff8fab'][Math.floor(Math.random()*5)],
+    id: Math.random()
+  });
+}
+
+// ─── USER CONTROLS ───────────────────────────────────────────────────────────
+function addCar() {
+  const lane = Math.floor(Math.random() * LANES);
+  npcCars.push({
+    x: laneCenter(lane), y: ego.y - 100 - Math.random()*80,
+    w:20, h:36, speed: NPC_MIN + Math.random()*(NPC_MAX-NPC_MIN), lane,
+    color:'#ff6b35', id:Math.random()
+  });
+  logDecision('VEHICLE ADDED','User spawned vehicle ahead','slow');
+}
+
+function addObstacle() {
+  const lane = Math.floor(Math.random() * LANES);
+  obstacles.push({
+    x: laneCenter(lane), y: ego.y - 130 - Math.random()*70,
+    w:26, h:20, lane
+  });
+  logDecision('OBSTACLE PLACED','Static obstacle in lane','slow');
+}
+
+function addPedestrian() {
+  const lane = Math.floor(Math.random() * LANES);
+  pedestrians.push({
+    x: laneCenter(lane) + (Math.random()-0.5)*8,
+    y: ego.y - 110 - Math.random()*60,
+    r:7, lane,
+    vx:(Math.random()-0.5)*0.8,
+    vy: 0.3+Math.random()*0.4,
+    color:'#ff8fab'
+  });
+  logDecision('PEDESTRIAN AHEAD','Person on roadway','brake');
+}
+
+function clearObstacles() {
+  obstacles=[]; pedestrians=[];
+  logDecision('CLEARED','Environment reset by user','acc');
+}
+
+function toggleLight() {
+  trafficLights.forEach(l => {
+    l.state = l.state==='RED'?'GREEN': l.state==='GREEN'?'YELLOW':'RED';
+  });
+  logDecision('SIGNAL CHANGED','Traffic light toggled','signal');
+}
+
+function toggleSensors() { showSensors=!showSensors; }
+
+function resetSim() {
+  npcCars=[]; obstacles=[]; pedestrians=[];
+  Object.assign(ego,{
+    x:laneCenter(1), y:H*0.72,
+    speed:0, targetSpeed:0, cruiseSpeed:CRUISE_SPEED,
+    lane:1, targetLane:1, laneChanging:false,
+    indicatorLeft:false, indicatorRight:false, indicatorTimer:0, brakeLights:false
+  });
+  simTime=0; frames=0; totalDist=0; decisionCount=0; incidents=0;
+  speedSum=0; speedSamples=0; lastLoggedAction=''; lastLogTime=0;
+  document.getElementById('decision-log').innerHTML='';
+  initLights();
+  for(let i=0;i<7;i++) spawnNPC();
+  logDecision('SYSTEM RESET','Simulation restarted','acc');
+}
+
+// ─── LOG ─────────────────────────────────────────────────────────────────────
+function logDecision(action, reason, type='acc') {
+  const log = document.getElementById('decision-log');
+  const m = String(Math.floor(simTime/60)).padStart(2,'0');
+  const s = String(Math.floor(simTime%60)).padStart(2,'0');
+  const e = document.createElement('div');
+  e.className='log-entry';
+  e.innerHTML=`<span class="log-time">${m}:${s}</span><span class="log-msg ${type}">[${action}] ${reason}</span>`;
+  log.appendChild(e);
+  log.scrollTop=log.scrollHeight;
+  while(log.children.length>100) log.removeChild(log.firstChild);
+  decisionCount++;
+  document.getElementById('decision-main').textContent=action;
+  document.getElementById('decision-main').className='decision-text '+(type==='brake'?'braking':type==='slow'?'slowing':type==='lane'?'changing':'');
+  document.getElementById('decision-reason').textContent=reason;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PERCEPTION — lane-index based, prevents ghost-through-car bug
+// ═══════════════════════════════════════════════════════════════════════════════
+function perceive() {
+  const FRONT_RANGE  = 210;
+  const SIDE_FWD     = 110;
+  const SIDE_REAR    = 75;
+  const LANE_HALF    = LANE_W * 0.50;
+
+  const egoLane  = ego.lane;
+  const leftLane  = egoLane - 1;
+  const rightLane = egoLane + 1;
+
+  const inLane = (ox, lane) => lane>=0 && lane<LANES && Math.abs(ox - laneCenter(lane)) < LANE_HALF;
+
+  let frontClear=true, frontDist=9999;
+  let leftClear=true, rightClear=true, rearClear=true;
+  let signalAhead='—', closestSignalDist=9999;
+
+  const all = [...npcCars, ...obstacles];
+  all.forEach(obj => {
+    const dy = ego.y - obj.y;
+
+    if (inLane(obj.x, egoLane)) {
+      if (dy >= -8 && dy < FRONT_RANGE) {
+        if (dy >= 0) { frontClear=false; frontDist=Math.min(frontDist,dy); }
+      }
+      if (dy < 0 && dy > -100) rearClear=false;
+    }
+    if (leftLane>=0 && inLane(obj.x, leftLane)) {
+      if (dy > -SIDE_REAR && dy < SIDE_FWD) leftClear=false;
+    }
+    if (rightLane<LANES && inLane(obj.x, rightLane)) {
+      if (dy > -SIDE_REAR && dy < SIDE_FWD) rightClear=false;
+    }
+  });
+
+  pedestrians.forEach(p => {
+    const dy = ego.y - p.y;
+    const pLane = Math.max(0,Math.min(LANES-1,Math.floor((p.x-ROAD_LEFT)/LANE_W)));
+    if (pLane===egoLane && dy>=-8 && dy<FRONT_RANGE) {
+      if (dy>=0) { frontClear=false; frontDist=Math.min(frontDist,dy); }
+    }
+    if (pLane===leftLane  && dy>-SIDE_REAR && dy<SIDE_FWD) leftClear=false;
+    if (pLane===rightLane && dy>-SIDE_REAR && dy<SIDE_FWD) rightClear=false;
+  });
+
+  trafficLights.forEach(tl => {
+    const dy = ego.y - tl.y;
+    if (dy>0 && dy < FRONT_RANGE+80 && dy<closestSignalDist) {
+      closestSignalDist=dy;
+      signalAhead=tl.state;
+    }
+  });
+
+  sensors.front  = frontClear ? 'CLEAR' : `${Math.round(frontDist)}m`;
+  sensors.rear   = rearClear  ? 'CLEAR' : 'CLOSE';
+  sensors.left   = egoLane>0        ? (leftClear  ?'CLEAR':'BLOCKED') : 'N/A';
+  sensors.right  = egoLane<LANES-1  ? (rightClear ?'CLEAR':'BLOCKED') : 'N/A';
+  sensors.signal = signalAhead;
+  sensors.lane   = ego.laneChanging ? 'CHANGING' : 'CENTER';
+
+  return { frontClear, frontDist, leftClear, rightClear, rearClear, signalAhead, closestSignalDist };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// HARD SPEED CAP — ego physically cannot clip through objects
+// Converts pixel gap to max safe km/h this frame
+// ═══════════════════════════════════════════════════════════════════════════════
+function safetySpeedCap(frontDist) {
+  const BUFFER = 16; // px — half car height safety margin
+  const usable = Math.max(0, frontDist - BUFFER);
+  return usable / SPEED_SCALE;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DECISION ENGINE — priority-based
+// ═══════════════════════════════════════════════════════════════════════════════
+function decide(p) {
+  let action='', reason='', type='acc';
+
+  const EMRG_DIST   = 55;   // emergency brake (raised from 42 for higher speeds)
+  const HARD_DIST   = 80;
+  const CHANGE_DIST = 140;
+  const SLOW_DIST   = 210;
+  const SIG_DIST    = 170;
+
+  // ── PRIORITY 1: Emergency stop ──
+  if (!p.frontClear && p.frontDist < EMRG_DIST) {
+    action='🛑 EMERGENCY BRAKE'; reason=`COLLISION RISK — ${Math.round(p.frontDist)}m`; type='brake';
+    ego.targetSpeed=0;
+    ego.brakeLights=true;
+    if (ego.laneChanging) {
+      ego.laneChanging=false; ego.targetLane=ego.lane;
+      ego.indicatorLeft=ego.indicatorRight=false;
+    }
+  }
+
+  // ── PRIORITY 2: Red light ──
+  else if (p.signalAhead==='RED' && p.closestSignalDist<SIG_DIST) {
+    action='🛑 RED LIGHT'; reason=`SIGNAL AT ${Math.round(p.closestSignalDist)}m`; type='brake';
+    ego.targetSpeed=0; ego.brakeLights=true;
+  }
+
+  // ── PRIORITY 3: Yellow light ──
+  else if (p.signalAhead==='YELLOW' && p.closestSignalDist<SIG_DIST) {
+    action='🟡 YELLOW — SLOW'; reason='Approaching yellow signal'; type='slow';
+    ego.targetSpeed=Math.min(ego.targetSpeed, 25);
+    ego.brakeLights=true;
+  }
+
+  // ── PRIORITY 4: Hard brake ──
+  else if (!p.frontClear && p.frontDist<HARD_DIST && !ego.laneChanging) {
+    ego.brakeLights=true;
+    action='⚠ HARD BRAKE'; reason=`OBSTACLE ${Math.round(p.frontDist)}m`; type='brake';
+    ego.targetSpeed=Math.max(0, ego.speed-22);
+  }
+
+  // ── PRIORITY 5: Try lane change ──
+  else if (!p.frontClear && p.frontDist<CHANGE_DIST && !ego.laneChanging) {
+    ego.brakeLights=true;
+    let changed=false;
+
+    if (ego.lane>0 && p.leftClear) {
+      action='⬅ CHANGE LEFT'; reason=`BLOCKED — LANE ${ego.lane} → ${ego.lane}`; type='lane';
+      ego.indicatorLeft=true; ego.indicatorRight=false; ego.indicatorTimer=100;
+      ego.targetLane=ego.lane-1; ego.laneChanging=true; changed=true;
+    } else if (ego.lane<LANES-1 && p.rightClear) {
+      action='➡ CHANGE RIGHT'; reason=`BLOCKED — LANE ${ego.lane+1} → ${ego.lane+2}`; type='lane';
+      ego.indicatorRight=true; ego.indicatorLeft=false; ego.indicatorTimer=100;
+      ego.targetLane=ego.lane+1; ego.laneChanging=true; changed=true;
+    }
+
+    if (!changed) {
+      action='🛑 ALL BLOCKED'; reason='No safe lane — stopping'; type='brake';
+      ego.targetSpeed=0; ego.brakeLights=true;
+    }
+  }
+
+  // ── PRIORITY 6: Follow at range ──
+  else if (!p.frontClear && p.frontDist<SLOW_DIST && !ego.laneChanging) {
+    ego.brakeLights=true;
+    action='🔶 FOLLOWING'; reason=`Vehicle ${Math.round(p.frontDist)}m ahead`; type='slow';
+    const safeSpeed = Math.max(12, (p.frontDist/SLOW_DIST)*ego.cruiseSpeed);
+    ego.targetSpeed=Math.min(ego.targetSpeed, safeSpeed);
+  }
+
+  // ── PRIORITY 7: Mid lane-change monitoring ──
+  else if (ego.laneChanging) {
+    const tx = laneCenter(ego.targetLane);
+    const targetNowBlocked = [...npcCars,...obstacles,...pedestrians].some(obj=>{
+      const dx=Math.abs(obj.x-tx);
+      const dy=ego.y-obj.y;
+      return dx<LANE_W*0.48 && dy>-60 && dy<100;
+    });
+
+    if (targetNowBlocked && !p.frontClear && p.frontDist<EMRG_DIST) {
+      action='🛑 ABORT CHANGE'; reason='Target lane blocked mid-change'; type='brake';
+      ego.laneChanging=false; ego.targetLane=ego.lane;
+      ego.indicatorLeft=ego.indicatorRight=false;
+      ego.targetSpeed=0; ego.brakeLights=true;
+    } else {
+      action='↔ LANE CHANGING'; reason=`Merging to lane ${ego.targetLane+1}`; type='lane';
+      ego.brakeLights=false;
+      ego.targetSpeed=Math.min(ego.cruiseSpeed, ego.targetSpeed+3);
+    }
+  }
+
+  // ── PRIORITY 8: Clear — cruise ──
+  else {
+    ego.brakeLights=false;
+    ego.targetSpeed=ego.cruiseSpeed;
+
+    if (ego.speed < ego.cruiseSpeed-10) {
+      action='🚀 ACCELERATING'; reason=`Target ${ego.cruiseSpeed} km/h`; type='acc';
+    } else {
+      action='✅ CRUISING'; reason=`Lane ${ego.lane+1} — normal flow`; type='acc';
+    }
+  }
+
+  // ── HARD PHYSICAL SAFETY CAP ──────────────────────────────────────────────
+  // Regardless of decision above, ego speed is clamped so it cannot physically
+  // enter the object ahead. This is the primary collision-prevention fix.
+  if (!p.frontClear) {
+    const cap = safetySpeedCap(p.frontDist);
+    if (ego.targetSpeed > cap) ego.targetSpeed = cap;
+    if (ego.speed > cap) ego.speed = cap;   // immediate hard clamp
+  }
+
+  const isEmergency=(type==='brake');
+  if (action && (action!==lastLoggedAction || isEmergency || frames-lastLogTime>70)) {
+    lastLoggedAction=action; lastLogTime=frames;
+    logDecision(action,reason,type);
+  }
+}
+
+// ─── PHYSICS ─────────────────────────────────────────────────────────────────
+function updateEgo() {
+  const diff=ego.targetSpeed-ego.speed;
+  // Accelerate slowly, brake quickly
+  ego.speed += diff>0 ? diff*0.03 : diff*0.12;
+  ego.speed=Math.max(0,Math.min(ego.maxSpeed,ego.speed));
+
+  if (ego.laneChanging) {
+    const tx=laneCenter(ego.targetLane);
+    ego.x+=(tx-ego.x)*0.08;
+    if (Math.abs(ego.x-tx)<1.5) {
+      ego.x=tx;
+      ego.lane=ego.targetLane;
+      ego.laneChanging=false;
+      ego.indicatorLeft=ego.indicatorRight=false;
+      logDecision('LANE CHANGE DONE',`Now in lane ${ego.lane+1}`,'lane');
+    }
+  }
+
+  if (ego.indicatorTimer>0) ego.indicatorTimer--;
+  else { ego.indicatorLeft=false; ego.indicatorRight=false; }
+
+  roadOffset=(roadOffset + ego.speed * SPEED_SCALE * 4.5) % 60;
+  totalDist+=ego.speed*SPEED_SCALE;
+  speedSum+=ego.speed; speedSamples++;
+}
+
+function updateNPCs() {
+  npcCars.forEach(c=>{
+    // Relative scroll: NPC moves at its speed minus ego speed
+    c.y += (c.speed - ego.speed) * SPEED_SCALE;
+    c.x+=(laneCenter(c.lane)-c.x)*0.06;
+  });yuyyuuyy
+  npcCars=npcCars.filter(c=>c.y<H+150&&c.y>-500);
+  if (npcCars.length<8 && Math.random()<0.022) spawnNPC();
+
+  obstacles.forEach(o=>{ o.y -= ego.speed * SPEED_SCALE; });
+  obstacles=obstacles.filter(o=>o.y>-80&&o.y<H+80);
+
+  pedestrians.forEach(p=>{
+    p.x+=p.vx;
+    p.y += p.vy - ego.speed * SPEED_SCALE;
+    if(p.x<ROAD_LEFT+5)   p.vx= Math.abs(p.vx);
+    if(p.x>ROAD_RIGHT-5)  p.vx=-Math.abs(p.vx);
+    p.lane=Math.max(0,Math.min(LANES-1,Math.floor((p.x-ROAD_LEFT)/LANE_W)));
+  });
+  pedestrians=pedestrians.filter(p=>p.y>-80&&p.y<H+80);
+
+  trafficLights.forEach(tl=>{
+    tl.timer--;
+    if(tl.timer<=0){
+      if(tl.state==='GREEN'){tl.state='YELLOW';tl.timer=55;}
+      else if(tl.state==='YELLOW'){tl.state='RED';tl.timer=200+Math.random()*120;}
+      else{tl.state='GREEN';tl.timer=230+Math.random()*120;}
+    }
+  });
+}
+
+// ─── DRAWING ─────────────────────────────────────────────────────────────────
+function drawRoad() {
+  ctx.fillStyle='#0e1820';
+  ctx.fillRect(0,0,ROAD_LEFT-6,H);
+  ctx.fillRect(ROAD_RIGHT+6,0,W-ROAD_RIGHT-6,H);
+  ctx.fillStyle='#151c27';
+  ctx.fillRect(ROAD_LEFT,0,ROAD_W,H);
+  ctx.fillStyle='#cc1133';
+  ctx.fillRect(ROAD_LEFT-6,0,6,H);
+  ctx.fillRect(ROAD_RIGHT,0,6,H);
+
+  for(let i=1;i<LANES;i++){
+    const lx=ROAD_LEFT+i*LANE_W;
+    ctx.strokeStyle=i===2?'#3a4a5e':'#232f40';
+    ctx.lineWidth=i===2?2:1;
+    ctx.setLineDash([28,32]);
+    ctx.lineDashOffset=-roadOffset;
+    ctx.beginPath(); ctx.moveTo(lx,0); ctx.lineTo(lx,H); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle='#ffffff18'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(ROAD_LEFT,0);  ctx.lineTo(ROAD_LEFT,H);  ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ROAD_RIGHT,0); ctx.lineTo(ROAD_RIGHT,H); ctx.stroke();
+}
+
+function drawCar(x,y,w,h,color,brakes,iL,iR,isEgo){
+  ctx.save(); ctx.translate(x,y);
+  ctx.shadowColor=color+'55'; ctx.shadowBlur=isEgo?20:8;
+  const g=ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);
+  g.addColorStop(0,color); g.addColorStop(1,color+'99');
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.roundRect(-w/2,-h/2,w,h,5); ctx.fill();
+  ctx.fillStyle=isEgo?'#00d4ff33':'#ffffff22';
+  ctx.beginPath(); ctx.roundRect(-w/2+3,-h/2+5,w-6,h/3,2); ctx.fill();
+  ctx.shadowBlur=12;
+  ctx.fillStyle=isEgo?'#00d4ff':'#ffffaa';
+  ctx.shadowColor=isEgo?'#00d4ff':'#ffffaa';
+  ctx.beginPath(); ctx.arc(-w/2+3,-h/2+4,2.5,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc( w/2-3,-h/2+4,2.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=brakes?'#ff2244':'#ff224466';
+  ctx.shadowColor='#ff2244'; ctx.shadowBlur=brakes?16:5;
+  ctx.beginPath(); ctx.arc(-w/2+3,h/2-4,3,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc( w/2-3,h/2-4,3,0,Math.PI*2); ctx.fill();
+  if(iL&&frames%30<15){ctx.fillStyle='#ffcc00';ctx.shadowColor='#ffcc00';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(-w/2-2,0,3.5,0,Math.PI*2);ctx.fill();}
+  if(iR&&frames%30<15){ctx.fillStyle='#ffcc00';ctx.shadowColor='#ffcc00';ctx.shadowBlur=14;ctx.beginPath();ctx.arc( w/2+2,0,3.5,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+}
+
+function drawSensors(){
+  if(!showSensors)return;
+  ctx.save(); ctx.globalAlpha=0.14;
+  ctx.strokeStyle='#00d4ff'; ctx.lineWidth=1;
+  for(let a=-35;a<=35;a+=7){
+    const r=a*Math.PI/180;
+    ctx.beginPath(); ctx.moveTo(ego.x,ego.y-ego.h/2);
+    ctx.lineTo(ego.x+Math.sin(r)*210,ego.y-ego.h/2-Math.cos(r)*210); ctx.stroke();
+  }
+  ctx.strokeStyle='#aa88ff';
+  for(let dy=-55;dy<=55;dy+=14){
+    if(ego.lane>0){ctx.beginPath();ctx.moveTo(ego.x-ego.w/2,ego.y+dy);ctx.lineTo(ego.x-110,ego.y+dy);ctx.stroke();}
+    if(ego.lane<LANES-1){ctx.beginPath();ctx.moveTo(ego.x+ego.w/2,ego.y+dy);ctx.lineTo(ego.x+110,ego.y+dy);ctx.stroke();}
+  }
+  ctx.restore();
+}
+
+function drawTrafficLights(){
+  trafficLights.forEach(tl=>{
+    ctx.save(); ctx.translate(tl.x,tl.y);
+    ctx.fillStyle='#2a3a50'; ctx.fillRect(-3,-48,6,58);
+    ctx.fillStyle='#111820'; ctx.strokeStyle='#2a3a50'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.roundRect(-12,-48,24,43,3); ctx.fill(); ctx.stroke();
+    const cols={RED:'#ff2244',YELLOW:'#ffcc00',GREEN:'#39ff14'};
+    ['RED','YELLOW','GREEN'].forEach((c,i)=>{
+      ctx.beginPath(); ctx.arc(0,-38+i*15,6,0,Math.PI*2);
+      ctx.fillStyle=tl.state===c?cols[c]:cols[c]+'28';
+      if(tl.state===c){ctx.shadowColor=cols[c];ctx.shadowBlur=20;}
+      ctx.fill(); ctx.shadowBlur=0;
+    });
+    ctx.restore();
+  });
+}
+
+function drawObstacles(){
+  obstacles.forEach(o=>{
+    ctx.save(); ctx.translate(o.x,o.y);
+    ctx.fillStyle='#ff660033'; ctx.strokeStyle='#ff6600'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.roundRect(-o.w/2,-o.h/2,o.w,o.h,3); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle='#ff6600'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(-7,-7); ctx.lineTo(7,7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(7,-7);  ctx.lineTo(-7,7); ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawPedestrians(){
+  pedestrians.forEach(p=>{
+    ctx.save(); ctx.translate(p.x,p.y);
+    ctx.fillStyle=p.color; ctx.shadowColor=p.color; ctx.shadowBlur=10;
+    ctx.beginPath(); ctx.arc(0,-p.r*0.6,p.r*0.55,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-p.r*0.4,0,p.r*0.8,p.r*1.2,2); ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawHUD(){
+  ctx.save();
+  ctx.fillStyle='#0d111888'; ctx.strokeStyle='#1e2d3d'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(W/2-75,H-40,150,30,4); ctx.fill(); ctx.stroke();
+  for(let i=0;i<LANES;i++){
+    const lx=W/2-64+i*32;
+    ctx.strokeStyle=i===ego.lane?'#00d4ff':'#2a3a50';
+    ctx.lineWidth=i===ego.lane?2:1;
+    ctx.beginPath(); ctx.moveTo(lx+16,H-36); ctx.lineTo(lx+16,H-14); ctx.stroke();
+    if(i===ego.lane){ctx.fillStyle='#00d4ff';ctx.shadowColor='#00d4ff';ctx.shadowBlur=10;ctx.beginPath();ctx.roundRect(lx+9,H-32,14,14,2);ctx.fill();ctx.shadowBlur=0;}
+  }
+  ctx.fillStyle='#ffffff33'; ctx.font='9px Share Tech Mono,monospace'; ctx.textAlign='center';
+  ctx.fillText('LANE',W/2,H-3);
+  ctx.restore();
+}
+
+function updateUI(){
+  const sd=document.getElementById('speed-disp');
+  sd.textContent=Math.round(ego.speed);
+  sd.style.color=ego.speed<30?'#ff2244':ego.speed<65?'#ffcc00':'#00d4ff';
+  const setS=(id,val)=>{
+    const el=document.getElementById(id);
+    el.textContent=val;
+    el.className='sensor-val '+(val==='CLEAR'||val==='CENTER'?'active':val==='N/A'||val==='—'?'':'alert');
+  };
+  setS('s-front',sensors.front); setS('s-rear',sensors.rear);
+  setS('s-left',sensors.left);   setS('s-right',sensors.right);
+  setS('s-signal',sensors.signal); setS('s-lane',sensors.lane);
+  document.getElementById('stat-dist').textContent=`${Math.round(totalDist)} m`;
+  document.getElementById('stat-dec').textContent=decisionCount;
+  document.getElementById('stat-inc').textContent=incidents;
+  document.getElementById('stat-avg').textContent=`${Math.round(speedSamples>0?speedSum/speedSamples:0)} km/h`;
+  const m=String(Math.floor(simTime/60)).padStart(2,'0');
+  const s=String(Math.floor(simTime%60)).padStart(2,'0');
+  document.getElementById('sim-time').textContent=`${m}:${s}`;
+  document.getElementById('frame-count').textContent=frames;
+  document.getElementById('obj-count').textContent=npcCars.length+obstacles.length+pedestrians.length;
+}
+
+// ─── MAIN LOOP ────────────────────────────────────────────────────────────────
+function loop(){
+  frames++; simTime+=1/60;
+  ctx.clearRect(0,0,W,H);
+  drawRoad();
+  drawTrafficLights();
+  drawObstacles();
+  drawPedestrians();
+  npcCars.forEach(c=>drawCar(c.x,c.y,c.w,c.h,c.color,false,false,false,false));
+  drawSensors();
+  const p=perceive();
+  decide(p);
+  updateEgo();
+  updateNPCs();
+  drawCar(ego.x,ego.y,ego.w,ego.h,ego.color,ego.brakeLights,ego.indicatorLeft,ego.indicatorRight,true);
+  drawHUD();
+  updateUI();
+  requestAnimationFrame(loop);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+initLights();
+for(let i=0;i<7;i++) spawnNPC();
+ego.targetSpeed=ego.cruiseSpeed;
+logDecision('SYSTEM ONLINE','Autonomous mode engaged','acc');
+logDecision('SENSORS ACTIVE','LIDAR / RADAR / VISION — all online','signal');
+loop();
+</script>
+</body>
+</html>
+
+
+
+
